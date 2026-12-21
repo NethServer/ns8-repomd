@@ -39,15 +39,13 @@ while read -r image; do
             name="${name%:*}"
         fi
         source="${name}@${digest}"
-        target="${name}${tag:+:${tag}}"
-        [[ -z "${tag}" ]] && target="${source}"
         version="${tag:+${tag}@}${digest:0:19}"
-        # Nodes pull by digest: copy all platforms so the mirror keeps the same digest
+        # Nodes pull by digest: copy all platforms so the mirror keeps the same
+        # digest, and leave the tag alone because several digests can share it
         copy_args=(--all --preserve-digests)
     else
         name="${image%:*}"
         source="${image}"
-        target="${image}"
         version="${image##*:}"
         copy_args=()
     fi
@@ -55,7 +53,7 @@ while read -r image; do
     echo -n "${image}" 1>&2
     if ! skopeo inspect --raw "docker://ghcr.io/nethserver/${source}" &>/dev/null ; then
         echo " uploading..." 1>&2
-        if skopeo copy "${copy_args[@]}" "docker://${source}" "docker://ghcr.io/nethserver/${target}" 1>&2 ; then
+        if skopeo copy "${copy_args[@]}" "docker://${source}" "docker://ghcr.io/nethserver/${source}" 1>&2 ; then
             status="uploaded"
             uploaded+=1
         else
