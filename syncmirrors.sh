@@ -29,31 +29,19 @@ declare -a failed_uploads rows
 declare -i found=0 uploaded=0
 while read -r image; do
     [[ -z "${image}" ]] && continue
-    if [[ "${image}" == *@* ]]; then
-        # Skopeo rejects a reference with both a tag and a digest: split them
-        name="${image%@*}"
-        digest="${image##*@}"
-        tag=""
-        if [[ "${name##*/}" == *:* ]]; then
-            tag="${name##*:}"
-            name="${name%:*}"
-        fi
-        source="${name}@${digest}"
-        version="${tag:+${tag}@}${digest:0:19}"
-        # Nodes pull by digest: copy all platforms so the mirror keeps the same
-        # digest, and leave the tag alone because several digests can share it
-        copy_args=(--all --preserve-digests)
-    else
-        name="${image%:*}"
-        source="${image}"
-        version="${image##*:}"
-        copy_args=()
-    fi
+    # Skopeo rejects a reference with both a tag and a digest: copy it as
+    # name@digest. Mirrored registries have no port, so a ":" before "@"
+    # always starts the tag.
+    source="${image/:*@/@}"
+    name="${image%@*}"
+    name="${name%:*}"
+    version="${image#"${name}"}"
+    version="${version#[:@]}"
     # Skip if image already exists
     echo -n "${image}" 1>&2
     if ! skopeo inspect --raw "docker://ghcr.io/nethserver/${source}" &>/dev/null ; then
         echo " uploading..." 1>&2
-        if skopeo copy "${copy_args[@]}" "docker://${source}" "docker://ghcr.io/nethserver/${source}" 1>&2 ; then
+        if skopeo copy --all --preserve-digests "docker://${source}" "docker://ghcr.io/nethserver/${source}" 1>&2 ; then
             status="uploaded"
             uploaded+=1
         else
