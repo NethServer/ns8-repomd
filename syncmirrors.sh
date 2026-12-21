@@ -29,11 +29,19 @@ declare -a failed_uploads rows
 declare -i found=0 uploaded=0
 while read -r image; do
     [[ -z "${image}" ]] && continue
+    # Skopeo rejects a reference with both a tag and a digest: copy it as
+    # name@digest. Mirrored registries have no port, so a ":" before "@"
+    # always starts the tag.
+    source="${image/:*@/@}"
+    name="${image%@*}"
+    name="${name%:*}"
+    version="${image#"${name}"}"
+    version="${version#[:@]}"
     # Skip if image already exists
     echo -n "${image}" 1>&2
-    if ! skopeo inspect "docker://ghcr.io/nethserver/${image}" &>/dev/null ; then
+    if ! skopeo inspect --raw "docker://ghcr.io/nethserver/${source}" &>/dev/null ; then
         echo " uploading..." 1>&2
-        if skopeo copy "docker://${image}" "docker://ghcr.io/nethserver/${image}" 1>&2 ; then
+        if skopeo copy --all --preserve-digests "docker://${source}" "docker://ghcr.io/nethserver/${source}" 1>&2 ; then
             status="uploaded"
             uploaded+=1
         else
@@ -45,7 +53,7 @@ while read -r image; do
         status="found"
         found+=1
     fi
-    rows+=("| ${image%:*} | ${image##*:} | ${status} |")
+    rows+=("| ${name} | ${version} | ${status} |")
 done
 if [[ ${#failed_uploads[@]} -gt 0 ]]; then
     echo "ERROR: skopeo copy failed ${#failed_uploads[@]} time(s)" 1>&2
